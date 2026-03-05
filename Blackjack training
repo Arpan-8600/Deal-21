@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Deal 21 Trainer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        body { font-family: 'Inter', sans-serif; touch-action: manipulation; }
+        .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 8px; }
+        .numpad-btn { @apply bg-gray-200 active:bg-gray-400 text-2xl font-bold py-4 rounded-xl transition-colors; }
+        .payout-row { @apply flex justify-between items-center p-3 border-b border-gray-700; }
+    </style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen flex flex-col">
+
+    <header class="p-4 flex justify-between items-center border-b border-slate-800">
+        <h1 class="text-xl font-extrabold tracking-tight text-yellow-500" onclick="showView('home')">DEAL 21 <span class="text-white font-light">TRAINER</span></h1>
+        <button onclick="showView('settings')" class="p-2">⚙️</button>
+    </header>
+
+    <main id="app-container" class="flex-1 flex flex-col p-4 max-w-md mx-auto w-full">
+        
+        <section id="view-home" class="space-y-4 pt-10">
+            <button onclick="startTotaling()" class="w-full bg-blue-600 hover:bg-blue-500 p-8 rounded-2xl flex flex-col items-center">
+                <span class="text-3xl mb-2">🃏</span>
+                <span class="text-xl font-bold">Total to 21</span>
+                <span class="text-sm opacity-80">Hard/Soft Hand Practice</span>
+            </button>
+            <button onclick="startPayouts()" class="w-full bg-emerald-600 hover:bg-emerald-500 p-8 rounded-2xl flex flex-col items-center">
+                <span class="text-3xl mb-2">💰</span>
+                <span class="text-xl font-bold">Bonus Payouts</span>
+                <span class="text-sm opacity-80">Multipliers & Side Bets</span>
+            </button>
+            <button onclick="showView('stats')" class="w-full bg-slate-800 p-4 rounded-xl flex justify-between items-center">
+                <span>View My Stats</span>
+                <span id="stat-summary-streak">🔥 0</span>
+            </button>
+        </section>
+
+        <section id="view-totaling" class="hidden flex-col h-full space-y-6">
+            <div id="card-area" class="card-grid py-8 justify-items-center">
+                </div>
+            <div class="text-center">
+                <div id="totaling-feedback" class="h-8 text-lg font-bold"></div>
+                <div class="text-5xl font-black mt-2 tracking-widest" id="current-input">?</div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 mt-auto pb-4" id="numpad">
+                </div>
+        </section>
+
+        <section id="view-payouts" class="hidden flex-col h-full">
+            <div class="bg-slate-800 p-6 rounded-2xl border border-slate-700 mb-6">
+                <div id="bonus-label" class="text-yellow-500 font-bold uppercase tracking-widest text-xs"></div>
+                <div id="bonus-condition" class="text-2xl font-bold mt-1"></div>
+                <hr class="my-4 border-slate-700">
+                <div class="flex justify-between items-end">
+                    <div>
+                        <span class="text-gray-400 block text-sm">BET</span>
+                        <span id="bonus-bet" class="text-3xl font-mono text-emerald-400"></span>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-gray-400 block text-sm">PAYOUT?</span>
+                        <span id="payout-input" class="text-3xl font-mono">0</span>
+                    </div>
+                </div>
+            </div>
+            <div id="payout-numpad" class="grid grid-cols-3 gap-2 mt-auto"></div>
+        </section>
+
+        <section id="view-stats" class="hidden space-y-4">
+            <h2 class="text-2xl font-bold">Your Performance</h2>
+            <div class="grid grid-cols-2 gap-4">
+                <div class="bg-slate-800 p-4 rounded-xl text-center">
+                    <div class="text-gray-400 text-xs">ACCURACY</div>
+                    <div id="stat-accuracy" class="text-2xl font-bold text-emerald-400">0%</div>
+                </div>
+                <div class="bg-slate-800 p-4 rounded-xl text-center">
+                    <div class="text-gray-400 text-xs">AVG SPEED</div>
+                    <div id="stat-speed" class="text-2xl font-bold text-blue-400">0s</div>
+                </div>
+            </div>
+            <button onclick="resetStats()" class="w-full text-red-400 text-sm mt-10">Reset All Progress</button>
+            <button onclick="showView('home')" class="w-full bg-slate-700 p-4 rounded-xl">Back Home</button>
+        </section>
+
+        <section id="view-settings" class="hidden space-y-6">
+            <h2 class="text-2xl font-bold">Settings</h2>
+            <div>
+                <label class="block mb-2 font-bold">Totaling Difficulty</label>
+                <select id="setting-difficulty" class="w-full bg-slate-800 p-3 rounded-lg">
+                    <option value="1">Level 1 (2 Cards)</option>
+                    <option value="2">Level 2 (2-3 Cards)</option>
+                    <option value="3">Level 3 (2-5 Cards)</option>
+                </select>
+            </div>
+            <div>
+                <h3 class="font-bold mb-2">Edit Payout Tables</h3>
+                <div id="payout-editor-list" class="space-y-2"></div>
+            </div>
+            <button onclick="showView('home')" class="w-full bg-emerald-600 p-4 rounded-xl font-bold">Save & Close</button>
+        </section>
+
+    </main>
+
+    <script>
+        // --- DATA MODELS ---
+        let stats = JSON.parse(localStorage.getItem('deal21_stats')) || { total: 0, correct: 0, timeTotal: 0, streak: 0, bestStreak: 0 };
+        let settings = JSON.parse(localStorage.getItem('deal21_settings')) || {
+            difficulty: 2,
+            tables: {
+                "Lucky Lucky": {"Any 19": 2, "Any 20": 4, "Any 21": 10, "Suited 21": 15},
+                "Blackjack": {"3:2 Payout": 1.5},
+                "Buster": {"3-Card Bust": 2, "4-Card Bust": 4, "5-Card Bust": 8}
+            }
+        };
+
+        let currentGame = { type: '', answer: 0, startTime: 0, input: "" };
+
+        // --- CORE LOGIC ---
+        function showView(viewId) {
+            document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(`view-${viewId}`).classList.remove('hidden');
+            if(viewId === 'stats') updateStatsUI();
+        }
+
+        function save() {
+            localStorage.setItem('deal21_stats', JSON.stringify(stats));
+            localStorage.setItem('deal21_settings', JSON.stringify(settings));
+        }
+
+        // --- TOTALING GAME LOGIC ---
+        function startTotaling() {
+            showView('totaling');
+            renderNumpad('numpad', handleTotalingInput);
+            generateHand();
+        }
+
+        function generateHand() {
+            const cardArea = document.getElementById('card-area');
+            const diff = parseInt(settings.difficulty);
+            const count = Math.floor(Math.random() * (diff === 1 ? 1 : diff + 1)) + 2;
+            cardArea.innerHTML = '';
+            
+            let hand = [];
+            const values = ['A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+            for(let i=0; i<count; i++) {
+                let v = values[Math.floor(Math.random() * values.length)];
+                hand.push(v);
+                const cardDiv = document.createElement('div');
+                cardDiv.className = "w-14 h-20 bg-white text-slate-900 rounded-lg flex items-center justify-center text-xl font-bold shadow-lg";
+                cardDiv.innerText = v;
+                cardArea.appendChild(cardDiv);
+            }
+
+            currentGame.answer = calculateBestTotal(hand);
+            currentGame.startTime = Date.now();
+            currentGame.input = "";
+            updateDisplay();
+        }
+
+        function calculateBestTotal(hand) {
+            let total = 0, aces = 0;
+            hand.forEach(v => {
+                if(v === 'A') aces++;
+                else if(['J','Q','K','10'].includes(v)) total += 10;
+                else total += parseInt(v);
+            });
+            for(let i=0; i<aces; i++) {
+                if(total + 11 <= 21) total += 11;
+                else total += 1;
+            }
+            return total;
+        }
+
+        // --- PAYOUT GAME LOGIC ---
+        function startPayouts() {
+            showView('payouts');
+            renderNumpad('payout-numpad', handlePayoutInput);
+            generatePayoutQuestion();
+        }
+
+        function generatePayoutQuestion() {
+            const games = Object.keys(settings.tables);
+            const game = games[Math.floor(Math.random() * games.length)];
+            const conditions = Object.keys(settings.tables[game]);
+            const cond = conditions[Math.floor(Math.random() * conditions.length)];
+            const mult = settings.tables[game][cond];
+            const betOptions = [5, 10, 15, 25, 50, 100];
+            const bet = betOptions[Math.floor(Math.random() * betOptions.length)];
+
+            currentGame.answer = bet * mult;
+            currentGame.startTime = Date.now();
+            currentGame.input = "";
+            
+            document.getElementById('bonus-label').innerText = game;
+            document.getElementById('bonus-condition').innerText = cond;
+            document.getElementById('bonus-bet').innerText = `$${bet}`;
+            document.getElementById('payout-input').innerText = "?";
+        }
+
+        // --- UI HELPERS ---
+        function renderNumpad(containerId, handler) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = '';
+            [1,2,3,4,5,6,7,8,9, 'CLR', 0, 'GO'].forEach(val => {
+                const b = document.createElement('button');
+                b.className = `numpad-btn ${val === 'GO' ? 'bg-emerald-500 text-white' : 'bg-slate-700'}`;
+                b.innerText = val;
+                b.onclick = () => handler(val);
+                container.appendChild(b);
+            });
+        }
+
+        function handleTotalingInput(val) {
+            if(val === 'CLR') currentGame.input = "";
+            else if(val === 'GO') checkAnswer(generateHand);
+            else currentGame.input += val;
+            updateDisplay();
+        }
+
+        function handlePayoutInput(val) {
+            if(val === 'CLR') currentGame.input = "";
+            else if(val === 'GO') checkAnswer(generatePayoutQuestion);
+            else {
+                if(val === '.' && currentGame.input.includes('.')) return;
+                currentGame.input += val;
+            }
+            document.getElementById('payout-input').innerText = currentGame.input || "?";
+        }
+
+        function updateDisplay() {
+            document.getElementById('current-input').innerText = currentGame.input || "?";
+        }
+
+        function checkAnswer(nextFn) {
+            const userAns = parseFloat(currentGame.input);
+            const timeTaken = (Date.now() - currentGame.startTime) / 1000;
+            
+            stats.total++;
+            stats.timeTotal += timeTaken;
+
+            if(userAns === currentGame.answer) {
+                stats.correct++;
+                stats.streak++;
+                if(stats.streak > stats.bestStreak) stats.bestStreak = stats.streak;
+                alert(`Correct! (${timeTaken.toFixed(1)}s)`);
+            } else {
+                stats.streak = 0;
+                alert(`Wrong. The total was ${currentGame.answer}`);
+            }
+            save();
+            nextFn();
+        }
+
+        function updateStatsUI() {
+            const acc = stats.total === 0 ? 0 : Math.round((stats.correct / stats.total) * 100);
+            const speed = stats.total === 0 ? 0 : (stats.timeTotal / stats.total).toFixed(1);
+            document.getElementById('stat-accuracy').innerText = acc + "%";
+            document.getElementById('stat-speed').innerText = speed + "s";
+            document.getElementById('stat-summary-streak').innerText = "🔥 " + stats.streak;
+        }
+
+        function resetStats() {
+            if(confirm("Clear all stats?")) {
+                stats = { total: 0, correct: 0, timeTotal: 0, streak: 0, bestStreak: 0 };
+                save();
+                updateStatsUI();
+            }
+        }
+
+        // Initialize UI
+        showView('home');
+    </script>
+</body>
+</html>
